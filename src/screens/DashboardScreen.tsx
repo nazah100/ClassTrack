@@ -28,7 +28,7 @@ export default function DashboardScreen({ navigation }: any) {
   const fetchSubjects = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-const response = await fetch('http://10.174.251.239:5000/api/subjects',
+const response = await fetch('http://localhost:5000/api/subjects',
    {
           headers: { Authorization: `Bearer ${token}` },
       });

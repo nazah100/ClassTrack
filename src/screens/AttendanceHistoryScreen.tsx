@@ -29,7 +29,7 @@ export default function AttendanceHistoryScreen() {
   const fetchHistory = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://10.174.251.239:5000/api/attendance/history', {
+      const response = await fetch('http://localhost:5000/api/attendance/history', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();

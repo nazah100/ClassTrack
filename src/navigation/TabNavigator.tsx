@@ -1,130 +1,72 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React from 'react';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Ionicons } from '@expo/vector-icons';
 
-const API_BASE_URL = 'http://10.174.251.239:5000';
+import DashboardScreen from '../screens/DashboardScreen';
+import AttendanceScreen from '../screens/AttendanceScreen';
+import AttendanceHistoryScreen from '../screens/AttendanceHistoryScreen';
+import DocumentUploadScreen from '../screens/DocumentUploadScreen'; // 👈 ১. এখানে স্ক্রিনটি ইম্পোর্ট করুন
 
-export default function DocumentUploadScreen() {
-  const [selectedFile, setSelectedFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
-  const [uploading, setUploading] = useState(false);
+const Tab = createBottomTabNavigator();
 
-  // File Selector
-  const handlePickDocument = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/*'],
-        copyToCacheDirectory: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setSelectedFile(result.assets[0]);
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to pick document.');
-    }
-  };
-
-  // Upload Handler
-  const handleUpload = async () => {
-    if (!selectedFile) {
-      Alert.alert('Notice', 'Please select a document or image first.');
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const token = await AsyncStorage.getItem('userToken');
-
-      const formData = new FormData();
-      formData.append('document', {
-        uri: selectedFile.uri,
-        name: selectedFile.name,
-        type: selectedFile.mimeType || 'application/octet-stream',
-      } as any);
-
-      const response = await fetch(`${API_BASE_URL}/api/attendance/upload-document`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        Alert.alert('Success 🎉', ' Document uploaded successfully!');
-        setSelectedFile(null);
-      } else {
-        Alert.alert('Upload Failed', data.message || 'Something went wrong.');
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Server connection error during upload.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
+export default function TabNavigator() {
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.card}>
-        {/* 👇 Title and subtitle updated to cover general leave/medical documents */}
-        <Text style={styles.title}>📄 Upload Leave & Absence Document</Text>
-        <Text style={styles.subtitle}>Upload Medical Certificate, Application, or PDF</Text>
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        tabBarIcon: ({ focused, color, size }) => {
+          let iconName: keyof typeof Ionicons.glyphMap = 'home';
 
-        <TouchableOpacity style={styles.pickBtn} onPress={handlePickDocument}>
-          <Text style={styles.pickBtnText}>
-            {selectedFile ? 'Change File' : 'Choose Document / Image'}
-          </Text>
-        </TouchableOpacity>
+          if (route.name === 'Dashboard') {
+            iconName = focused ? 'home' : 'home-outline';
+          } else if (route.name === 'Attendance') {
+            iconName = focused ? 'location' : 'location-outline';
+          } else if (route.name === 'History') {
+            iconName = focused ? 'time' : 'time-outline';
+          } else if (route.name === 'Upload') { // 👈 ২. আইকন সেট করুন
+            iconName = focused ? 'document-text' : 'document-text-outline';
+          }
 
-        {selectedFile && (
-          <View style={styles.fileInfo}>
-            <Text style={styles.fileName}>Selected: {selectedFile.name}</Text>
-            {selectedFile.size && (
-              <Text style={styles.fileSize}>
-                Size: {(selectedFile.size / 1024).toFixed(1)} KB
-              </Text>
-            )}
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={[styles.uploadBtn, (!selectedFile || uploading) && styles.disabledBtn]}
-          onPress={handleUpload}
-          disabled={!selectedFile || uploading}
-        >
-          {uploading ? (
-            <ActivityIndicator color="#ffffff" />
-          ) : (
-            <Text style={styles.uploadBtnText}>Upload Document</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+          return <Ionicons name={iconName} size={size} color={color} />;
+        },
+        tabBarActiveTintColor: '#38BDF8',
+        tabBarInactiveTintColor: '#64748B',
+        tabBarStyle: {
+          backgroundColor: '#1E293B',
+          borderTopColor: '#334155',
+          height: 60,
+          paddingBottom: 8,
+          paddingTop: 8,
+        },
+        headerStyle: {
+          backgroundColor: '#0F172A',
+        },
+        headerTintColor: '#F8FAFC',
+        headerTitleStyle: {
+          fontWeight: 'bold',
+        },
+      })}
+    >
+      <Tab.Screen 
+        name="Dashboard" 
+        component={DashboardScreen} 
+        options={{ title: 'Dashboard' }} 
+      />
+      <Tab.Screen 
+        name="Attendance" 
+        component={AttendanceScreen} 
+        options={{ title: 'GPS Attendance' }} 
+      />
+      <Tab.Screen 
+        name="History" 
+        component={AttendanceHistoryScreen} 
+        options={{ title: 'Attendance History' }} 
+      />
+      {/* 👇 ৩. এখানে নতুন ট্যাব স্ক্রিনটি রেজিস্টার করুন */}
+      <Tab.Screen 
+        name="Upload" 
+        component={DocumentUploadScreen} 
+        options={{ title: 'Medical Leave' }} 
+      />
+    </Tab.Navigator>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a', padding: 16, justifyContent: 'center' },
-  card: { backgroundColor: '#1e293b', padding: 24, borderRadius: 16, borderWidth: 1, borderColor: '#334155' },
-  title: { color: '#ffffff', fontSize: 18, fontWeight: 'bold', textAlign: 'center', marginBottom: 6 },
-  subtitle: { color: '#94a3b8', fontSize: 13, textAlign: 'center', marginBottom: 20 },
-  pickBtn: { backgroundColor: '#334155', padding: 14, borderRadius: 10, alignItems: 'center', marginBottom: 16 },
-  pickBtnText: { color: '#38bdf8', fontWeight: 'bold', fontSize: 14 },
-  fileInfo: { backgroundColor: '#0f172a', padding: 12, borderRadius: 8, marginBottom: 16 },
-  fileName: { color: '#f8fafc', fontSize: 13, fontWeight: '500' },
-  fileSize: { color: '#64748b', fontSize: 12, marginTop: 4 },
-  uploadBtn: { backgroundColor: '#0284c7', padding: 16, borderRadius: 10, alignItems: 'center' },
-  disabledBtn: { opacity: 0.5 },
-  uploadBtnText: { color: '#ffffff', fontSize: 15, fontWeight: 'bold' },
-});

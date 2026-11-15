@@ -37,7 +37,7 @@ export default function AddSubjectScreen({ navigation }: any) {
 
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://10.174.251.239:5000/api/subjects', {
+      const response = await fetch('http://localhost:5000/api/subjects', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

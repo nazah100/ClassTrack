@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Attendance Guardian",
+    "name": "ClassTrack",
     "slug": "AttendanceGuardian",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,7 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png"
       },
-      "package": "com.afrah.attendanceguardian",
+      "package": "com.nazah.classtrack",
       "usesCleartextTraffic": true
     },
     "web": {

@@ -12,7 +12,7 @@ import { Picker } from '@react-native-picker/picker';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isWithinCampus } from '../utils/geofence';
-
+import LikeDislikeComponent from '../../components/LikeDislikeComponent';
 interface Subject {
   _id: string;
   name: string;
@@ -35,7 +35,7 @@ export default function AttendanceScreen({ route, navigation }: any) {
   const fetchSubjects = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://10.174.251.239:5000/api/subjects', {
+      const response = await fetch('http://localhost:5000/api/subjects', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -81,21 +81,32 @@ export default function AttendanceScreen({ route, navigation }: any) {
       Alert.alert('Out of Range', 'You are outside the campus boundary!');
       return;
     }
+    const duration = Number(params.duration) || 45;
+
+const periods = Math.max(
+  1,
+  Number(
+    params.periods ??
+    params.incrementValue ??
+    Math.round(duration / 45)
+  )
+);
 
     setLoading(true);
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://10.174.251.239:5000/api/attendance/mark', {
+      const response = await fetch('http://localhost:5000/api/attendance/mark', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          subjectId: selectedSubjectId, // ID পাঠানো হচ্ছে
-          latitude: userLocation.latitude,
-          longitude: userLocation.longitude,
-          duration: params.duration || 45,
+  body: JSON.stringify({
+    subjectId: selectedSubjectId,
+   latitude: userLocation.latitude,
+   longitude: userLocation.longitude,
+   duration,
+   periods,
         }),
       });
 
@@ -148,6 +159,17 @@ export default function AttendanceScreen({ route, navigation }: any) {
           <Text style={styles.buttonText}>Mark Attendance</Text>
         )}
       </TouchableOpacity>
+
+      {/* --- Like / Dislike Component Added Here --- */}
+      <View style={styles.likeSection}>
+        <Text style={styles.likeLabel}>Rate this Session:</Text>
+        <LikeDislikeComponent 
+          postId="sample_post_id_123" 
+          initialLikes={0} 
+          initialDislikes={0} 
+        />
+      </View>
+
     </ScrollView>
   );
 }
@@ -188,5 +210,17 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  likeSection: {
+    marginTop: 30,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
+    paddingTop: 20,
+  },
+  likeLabel: {
+    color: '#94A3B8',
+    fontSize: 14,
+    marginBottom: 10,
   },
 });

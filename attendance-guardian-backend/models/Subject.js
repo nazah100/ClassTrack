@@ -1,4 +1,34 @@
+
 const mongoose = require('mongoose');
+
+const routineSchema = new mongoose.Schema(
+  {
+    day: {
+      type: String,
+      required: true,
+      enum: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    },
+    startTime: {
+      type: String,
+      required: true,
+    },
+    endTime: {
+      type: String,
+      required: true,
+    },
+    durationMinutes: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+    periods: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+  },
+  { _id: false }
+);
 
 const subjectSchema = new mongoose.Schema(
   {
@@ -26,6 +56,8 @@ const subjectSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+
+    // Old fields kept for backward compatibility
     classTime: {
       type: String,
       default: '10:00 AM',
@@ -39,6 +71,13 @@ const subjectSchema = new mongoose.Schema(
       type: Number,
       default: 45,
     },
+
+    // New day-wise weekly routine
+    routine: {
+      type: [routineSchema],
+      default: [],
+    },
+
     teacher: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import {
   View,
@@ -11,279 +12,614 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export default function SubjectDetailScreen({ route, navigation }: any) {
-  const { subject } = route.params || {};
+const API_BASE_URL = 'http://localhost:5000';
+const MIN_ATTENDANCE_TARGET = 75;
 
-  const subjectId = subject?._id;
-  const subjectCode = subject?.code || 'CSE510';
-  const MIN_ATTENDANCE_TARGET = 75;
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  // Dynamic States
-  const [totalClasses, setTotalClasses] = useState<number>(subject?.totalClasses || 0);
-  const [attendedClasses, setAttendedClasses] = useState<number>(subject?.attendedClasses || 0);
+interface DayTime {
+  startTime: string;
+  endTime: string;
+}
 
-  // Editable Input States
-  const [totalInput, setTotalInput] = useState<string>(String(subject?.totalClasses || 0));
-  const [attendedInput, setAttendedInput] = useState<string>(String(subject?.attendedClasses || 0));
+interface RoutineEntry {
+  day: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  periods: number;
+}
 
-  const [durationMinutes, setDurationMinutes] = useState<string>(
-    subject?.duration ? String(subject.duration) : '45'
+interface Subject {
+  _id: string;
+  name: string;
+  code: string;
+  totalClasses?: number;
+  attendedClasses?: number;
+  routineDays?: string[];
+  routine?: RoutineEntry[];
+  classTime?: string;
+  duration?: number;
+}
+
+interface SubjectDetailScreenProps {
+  route: {
+    params: {
+      subject: Subject;
+    };
+  };
+  navigation: any;
+}
+
+/**
+ * Converts 12-hour time to minutes after midnight.
+ * Accepts examples:
+ * 09:50 AM
+ * 1:05 PM
+ * 09:50am
+ *
+ * Does not accept 24-hour time such as 13:05.
+ */
+const parseTime = (time: string): number | null => {
+  const match = time.trim().match(
+    /^(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM)$/i
   );
+
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const period = match[3].toUpperCase();
+
+  if (period === 'AM') {
+    hours = hours === 12 ? 0 : hours;
+  } else {
+    hours = hours === 12 ? 12 : hours + 12;
+  }
+
+  return hours * 60 + minutes;
+};
+
+const calculateSlot = (startTime: string, endTime: string) => {
+  const start = parseTime(startTime);
+  const end = parseTime(endTime);
+
+  if (start === null || end === null || end <= start) {
+    return null;
+  }
+
+  const durationMinutes = end - start;
+
+  // 1 period = 45 minutes.
+  // Use Math.round as requested.
+  const periods = Math.max(1, Math.round(durationMinutes / 45));
+
+  return {
+    durationMinutes,
+    periods,
+  };
+};
+
+export default function SubjectDetailScreen({
+  route,
+  navigation,
+}: SubjectDetailScreenProps) {
+  const subject: Subject = route.params.subject;
+
+  const [totalClasses, setTotalClasses] = useState(
+    String(subject.totalClasses ?? 0)
+  );
+
+  const [attendedClasses, setAttendedClasses] = useState(
+    String(subject.attendedClasses ?? 0)
+  );
+
+  const initialRoutine: RoutineEntry[] = Array.isArray(subject.routine)
+    ? subject.routine
+    : [];
 
   const [selectedDays, setSelectedDays] = useState<string[]>(
-    subject?.routineDays || ['Sun', 'Tue']
+    initialRoutine.length > 0
+      ? initialRoutine.map((item) => item.day)
+      : subject.routineDays?.length
+        ? subject.routineDays
+        : ['Sun', 'Tue']
   );
-  const [classTime, setClassTime] = useState<string>(subject?.classTime || '12:20 PM - 1:05 PM');
-  const [loading, setLoading] = useState<boolean>(false);
 
-  const daysList = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const [dayTimes, setDayTimes] = useState<Record<string, DayTime>>(() => {
+    const initial: Record<string, DayTime> = {};
 
-  // Calculate Attendance Weight
-  const durationNum = parseInt(durationMinutes) || 45;
-  const incrementValue = Math.round(durationNum / 45) || 1;
-
-  // Day Toggle Handler
-  const toggleDay = (day: string) => {
-    if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter((d) => d !== day));
-    } else {
-      setSelectedDays([...selectedDays, day]);
-    }
-  };
-
-  // Present Handler
-  const handleMarkPresent = () => {
-    navigation.navigate('Attendance', {
-      subject: subjectCode,
-      subjectId: subjectId,
-      incrementValue: incrementValue,
-      duration: durationNum,
+    initialRoutine.forEach((item) => {
+      initial[item.day] = {
+        startTime: item.startTime,
+        endTime: item.endTime,
+      };
     });
+
+    return initial;
+  });
+
+  const [saving, setSaving] = useState(false);
+  const [marking, setMarking] = useState(false);
+
+  const todayDay = DAYS[new Date().getDay()];
+  const todayTimes = dayTimes[todayDay];
+
+  const todayRoutine =
+    selectedDays.includes(todayDay) && todayTimes
+      ? calculateSlot(todayTimes.startTime, todayTimes.endTime)
+      : null;
+
+  const todayPeriods = todayRoutine?.periods ?? 0;
+
+  const total = Number(totalClasses);
+  const attended = Number(attendedClasses);
+
+  const currentPercentage =
+    total > 0 ? (attended / total) * 100 : 0;
+
+  const percentageIfSkipped =
+    total + todayPeriods > 0
+      ? (attended / (total + todayPeriods)) * 100
+      : 0;
+
+  const toggleDay = (day: string) => {
+    setSelectedDays((previous) =>
+      previous.includes(day)
+        ? previous.filter((item) => item !== day)
+        : [...previous, day]
+    );
   };
 
-  // Absent Handler
-  const handleMarkAbsent = async () => {
-    const newTotal = totalClasses + incrementValue;
-    setTotalClasses(newTotal);
-    setTotalInput(String(newTotal));
+  const updateDayTime = (
+    day: string,
+    field: keyof DayTime,
+    value: string
+  ) => {
+    setDayTimes((previous) => ({
+      ...previous,
+      [day]: {
+        startTime: previous[day]?.startTime ?? '',
+        endTime: previous[day]?.endTime ?? '',
+        [field]: value,
+      },
+    }));
+  };
 
-    if (subjectId) {
-      try {
-        const token = await AsyncStorage.getItem('userToken');
-        await fetch(`http://10.174.251.239:5000/api/subjects/update/${subjectId}`, {
+  const handleSaveRoutine = async () => {
+    const parsedTotal = Number(totalClasses);
+    const parsedAttended = Number(attendedClasses);
+
+    if (
+      totalClasses.trim() === '' ||
+      attendedClasses.trim() === '' ||
+      !Number.isInteger(parsedTotal) ||
+      !Number.isInteger(parsedAttended) ||
+      parsedTotal < 0 ||
+      parsedAttended < 0
+    ) {
+      Alert.alert(
+        'Invalid Class Count',
+        'Please enter valid non-negative whole numbers.'
+      );
+      return;
+    }
+
+    if (parsedAttended > parsedTotal) {
+      Alert.alert(
+        'Invalid Class Count',
+        'Attended classes cannot be greater than total classes.'
+      );
+      return;
+    }
+
+    if (selectedDays.length === 0) {
+      Alert.alert(
+        'Routine Required',
+        'Please select at least one class day.'
+      );
+      return;
+    }
+
+    const routine: RoutineEntry[] = [];
+
+    for (const day of selectedDays) {
+      const times = dayTimes[day];
+
+      if (!times?.startTime?.trim() || !times?.endTime?.trim()) {
+        Alert.alert(
+          'Time Required',
+          `Please enter both start and end times for ${day}.`
+        );
+        return;
+      }
+
+      const slot = calculateSlot(times.startTime, times.endTime);
+
+      if (!slot) {
+        Alert.alert(
+          'Invalid Time',
+          `Please enter valid 12-hour times for ${day}.\n\nExample: 09:50 AM to 10:40 AM`
+        );
+        return;
+      }
+
+      routine.push({
+        day,
+        startTime: times.startTime.trim(),
+        endTime: times.endTime.trim(),
+        durationMinutes: slot.durationMinutes,
+        periods: slot.periods,
+      });
+    }
+
+    setSaving(true);
+
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+
+      const firstRoutine = routine[0];
+
+      const updateData = {
+        totalClasses: parsedTotal,
+        attendedClasses: parsedAttended,
+        routineDays: selectedDays,
+        routine,
+        classTime: firstRoutine?.startTime ?? subject.classTime ?? '10:00 AM',
+        duration: firstRoutine?.durationMinutes ?? subject.duration ?? 45,
+      };
+
+      const response = await fetch(
+        `${API_BASE_URL}/api/subjects/update/${subject._id}`,
+        {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            totalClasses: newTotal,
-          }),
-        });
-      } catch (error) {
-        console.log('Error updating absent count:', error);
+          body: JSON.stringify(updateData),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'Update Failed',
+          data.message || 'Could not update subject routine.'
+        );
+        return;
       }
+
+      Alert.alert(
+        'Success',
+        'Subject routine and attendance details updated successfully!',
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack(),
+          },
+        ]
+      );
+    } catch (error) {
+      console.error('Save Routine Error:', error);
+      Alert.alert('Network Error', 'Could not connect to the server.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMarkPresent = () => {
+    if (!selectedDays.includes(todayDay)) {
+      Alert.alert(
+        'No Class Today',
+        `${subject.name} is not scheduled for today.`
+      );
+      return;
+    }
+
+    if (!todayRoutine) {
+      Alert.alert(
+        'Routine Incomplete',
+        'Please enter a valid start and end time for today, then save the routine.'
+      );
+      return;
+    }
+
+    navigation.navigate('Attendance', {
+      subject: subject.code,
+      subjectId: subject._id,
+      duration: todayRoutine.durationMinutes,
+      periods: todayRoutine.periods,
+      day: todayDay,
+    });
+  };
+
+  const handleMarkAbsent = async () => {
+    if (!selectedDays.includes(todayDay)) {
+      Alert.alert(
+        'No Class Today',
+        `${subject.name} is not scheduled for today.`
+      );
+      return;
+    }
+
+    if (!todayRoutine) {
+      Alert.alert(
+        'Routine Incomplete',
+        'Please enter a valid routine for today first.'
+      );
+      return;
     }
 
     Alert.alert(
-      'Marked Absent',
-      `Class marked as Absent. Total classes increased by +${incrementValue} (${durationNum} mins period).`
-    );
-  };
-
-  // Save Settings & Auto Back Handler
-  const handleSaveRoutine = async () => {
-    const parsedTotal = parseInt(totalInput) || 0;
-    const parsedAttended = parseInt(attendedInput) || 0;
-
-    if (parsedAttended > parsedTotal) {
-      Alert.alert('Error', 'Attended classes cannot be greater than Total classes!');
-      return;
-    }
-
-    setTotalClasses(parsedTotal);
-    setAttendedClasses(parsedAttended);
-
-    if (!subjectId) {
-      Alert.alert('Success', 'Settings updated locally!');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const token = await AsyncStorage.getItem('userToken');
-      
-      const response = await fetch('http://10.174.251.239:5000/api/subjects/update/${subjectId}', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      'Mark Absent?',
+      `Mark yourself absent for today's ${todayRoutine.periods} period(s)?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
         },
-        body: JSON.stringify({
-          totalClasses: parsedTotal,
-          attendedClasses: parsedAttended,
-          routineDays: selectedDays,
-          classTime: classTime,
-          duration: durationNum,
-        }),
-      });
+        {
+          text: 'Mark Absent',
+          style: 'destructive',
+          onPress: async () => {
+            setMarking(true);
 
-      if (response.ok) {
-        Alert.alert('Success', 'Settings updated successfully!', [
-          { text: 'OK', onPress: () => navigation.goBack() },
-        ]);
-      } else {
-        Alert.alert('Error', 'Failed to update settings on server');
-      }
-    } catch (error) {
-      console.log('Update Settings Error:', error);
-      Alert.alert('Error', 'Network or server error');
-    } finally {
-      setLoading(false);
-    }
-  };
+            try {
+              const token = await AsyncStorage.getItem('userToken');
 
-  // Attendance Calculations
-  const currentPercentage = totalClasses > 0 ? Math.round((attendedClasses / totalClasses) * 100) : 0;
+              const updatedTotal = total + todayRoutine.periods;
 
-  let neededClassesFor75 = 0;
-  if (currentPercentage < MIN_ATTENDANCE_TARGET && totalClasses > 0) {
-    neededClassesFor75 = Math.ceil(
-      (MIN_ATTENDANCE_TARGET * totalClasses - 100 * attendedClasses) / (100 - MIN_ATTENDANCE_TARGET)
+              const response = await fetch(
+                `${API_BASE_URL}/api/subjects/update/${subject._id}`,
+                {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    totalClasses: updatedTotal,
+                    attendedClasses: attended,
+                  }),
+                }
+              );
+
+              const data = await response.json();
+
+              if (!response.ok) {
+                Alert.alert(
+                  'Update Failed',
+                  data.message || 'Could not update attendance.'
+                );
+                return;
+              }
+
+              setTotalClasses(String(updatedTotal));
+
+              Alert.alert(
+                'Absent Recorded',
+                `Today's ${todayRoutine.periods} period(s) have been added to total classes.`
+              );
+            } catch (error) {
+              console.error('Mark Absent Error:', error);
+              Alert.alert('Network Error', 'Could not connect to the server.');
+            } finally {
+              setMarking(false);
+            }
+          },
+        },
+      ]
     );
-    if (neededClassesFor75 < 0) neededClassesFor75 = 0;
-  }
-
-  const percentageIfSkipped = Math.round((attendedClasses / (totalClasses + incrementValue)) * 100);
-
-  const handleCanISkipToday = () => {
-    if (currentPercentage < MIN_ATTENDANCE_TARGET) {
-      Alert.alert(
-        '⚠️ Cannot Skip!',
-        `Your current attendance is ${currentPercentage}%, which is below ${MIN_ATTENDANCE_TARGET}%.\n\nIf you skip today (${durationNum} mins), it will drop to ${percentageIfSkipped}%!`
-      );
-    } else {
-      Alert.alert(
-        '✅ Safe to Skip!',
-        `Your attendance is ${currentPercentage}%. Skipping today will drop it to ${percentageIfSkipped}%, which is still fine.`
-      );
-    }
   };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      {/* Header Stat Banner */}
       <View style={styles.headerCard}>
-        <Text style={styles.subjectCode}>{subjectCode}</Text>
-        <Text style={styles.percentageText}>{currentPercentage}%</Text>
-        <Text style={styles.subtext}>
-          Total: {totalClasses} | Attended: {attendedClasses}
-        </Text>
-      </View>
+        <Text style={styles.subjectName}>{subject.name}</Text>
+        <Text style={styles.subjectCode}>{subject.code}</Text>
 
-      {/* Warnings & Targets */}
-      <View style={styles.warningBox}>
-        <Text style={styles.warningText}>
-          ⚠️ Missing 1 class period will drop your attendance to {percentageIfSkipped}%!
+        <Text style={styles.percentage}>
+          {currentPercentage.toFixed(1)}%
         </Text>
-      </View>
 
-      {neededClassesFor75 > 0 && (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>
-            🎯 Attend {neededClassesFor75} more classes in a row to reach {MIN_ATTENDANCE_TARGET}%!
-          </Text>
+        <Text style={styles.percentageLabel}>Current Attendance</Text>
+
+        <View style={styles.progressBackground}>
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${Math.min(currentPercentage, 100)}%`,
+                backgroundColor:
+                  currentPercentage >= MIN_ATTENDANCE_TARGET
+                    ? '#22C55E'
+                    : '#F97316',
+              },
+            ]}
+          />
         </View>
-      )}
 
-      {/* Edit Stats & Routine */}
-      <View style={styles.routineSection}>
-        <Text style={styles.sectionTitle}>Edit Stats & Routine Settings:</Text>
+        <Text style={styles.attendanceSummary}>
+          Attended: {attended} / {total} classes
+        </Text>
+      </View>
 
-        <Text style={styles.inputLabel}>Total Classes:</Text>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Attendance Information</Text>
+
+        <Text style={styles.label}>Total Classes</Text>
         <TextInput
-          style={styles.timeInput}
-          keyboardType="numeric"
-          value={totalInput}
-          onChangeText={setTotalInput}
+          style={styles.input}
+          value={totalClasses}
+          onChangeText={setTotalClasses}
+          keyboardType="number-pad"
+          placeholder="Enter total classes"
+          placeholderTextColor="#94A3B8"
         />
 
-        <Text style={styles.inputLabel}>Attended Classes:</Text>
+        <Text style={styles.label}>Attended Classes</Text>
         <TextInput
-          style={styles.timeInput}
-          keyboardType="numeric"
-          value={attendedInput}
-          onChangeText={setAttendedInput}
+          style={styles.input}
+          value={attendedClasses}
+          onChangeText={setAttendedClasses}
+          keyboardType="number-pad"
+          placeholder="Enter attended classes"
+          placeholderTextColor="#94A3B8"
         />
+      </View>
 
-        <Text style={styles.inputLabel}>Select Class Days:</Text>
-        <View style={styles.daysRow}>
-          {daysList.map((day) => {
-            const isSelected = selectedDays.includes(day);
-            return (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Weekly Class Routine</Text>
+
+        <Text style={styles.helperText}>
+          Select your class days. Enter one continuous class slot for each
+          selected day. Use 12-hour format, such as 09:50 AM or 01:05 PM.
+        </Text>
+
+        {DAYS.map((day) => {
+          const isSelected = selectedDays.includes(day);
+          const times = dayTimes[day] ?? {
+            startTime: '',
+            endTime: '',
+          };
+
+          const slot = isSelected
+            ? calculateSlot(times.startTime, times.endTime)
+            : null;
+
+          return (
+            <View key={day} style={styles.dayCard}>
               <TouchableOpacity
-                key={day}
-                style={[styles.dayChip, isSelected && styles.selectedDayChip]}
+                style={styles.dayHeader}
                 onPress={() => toggleDay(day)}
               >
-                <Text style={[styles.dayText, isSelected && styles.selectedDayText]}>
-                  {day}
-                </Text>
+                <View
+                  style={[
+                    styles.dayCheckbox,
+                    isSelected && styles.dayCheckboxSelected,
+                  ]}
+                >
+                  {isSelected && <Text style={styles.checkmark}>✓</Text>}
+                </View>
+
+                <Text style={styles.dayText}>{day}</Text>
+
+                {day === todayDay && (
+                  <Text style={styles.todayBadge}>TODAY</Text>
+                )}
               </TouchableOpacity>
-            );
-          })}
-        </View>
 
-        <Text style={styles.inputLabel}>Class Time (Text):</Text>
-        <TextInput
-          style={styles.timeInput}
-          placeholder="e.g. 12:20 PM - 1:05 PM"
-          placeholderTextColor="#64748B"
-          value={classTime}
-          onChangeText={setClassTime}
-        />
+              {isSelected && (
+                <View style={styles.timeInputs}>
+                  <View style={styles.timeInputGroup}>
+                    <Text style={styles.timeLabel}>Start Time</Text>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={times.startTime}
+                      onChangeText={(value) =>
+                        updateDayTime(day, 'startTime', value)
+                      }
+                      placeholder="09:50 AM"
+                      placeholderTextColor="#64748B"
+                      autoCapitalize="characters"
+                    />
+                  </View>
 
-        <Text style={styles.inputLabel}>Class Duration (in Minutes):</Text>
-        <TextInput
-          style={styles.timeInput}
-          placeholder="e.g. 45 or 90"
-          placeholderTextColor="#64748B"
-          keyboardType="numeric"
-          value={durationMinutes}
-          onChangeText={setDurationMinutes}
-        />
+                  <View style={styles.timeInputGroup}>
+                    <Text style={styles.timeLabel}>End Time</Text>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={times.endTime}
+                      onChangeText={(value) =>
+                        updateDayTime(day, 'endTime', value)
+                      }
+                      placeholder="10:35 AM"
+                      placeholderTextColor="#64748B"
+                      autoCapitalize="characters"
+                    />
+                  </View>
 
-        <View style={styles.weightBadge}>
-          <Text style={styles.weightText}>
-            Attendance Count Weight: <Text style={styles.weightHighlight}>+{incrementValue}</Text> period(s)
-          </Text>
-        </View>
-
-        <TouchableOpacity style={styles.setTimeBtn} onPress={handleSaveRoutine} disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color="#FFF" size="small" />
-          ) : (
-            <Text style={styles.setTimeBtnText}>Save Settings</Text>
-          )}
-        </TouchableOpacity>
+                  {slot ? (
+                    <Text style={styles.slotInfo}>
+                      {slot.durationMinutes} minutes · {slot.periods}{' '}
+                      {slot.periods === 1 ? 'period' : 'periods'}
+                    </Text>
+                  ) : (
+                    <Text style={styles.slotError}>
+                      Enter valid start and end times.
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })}
       </View>
 
-      {/* Action Buttons */}
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity style={styles.presentBtn} onPress={handleMarkPresent}>
-          <Text style={styles.btnText}>
-            Mark Present (GPS Attendance) [+{incrementValue}]
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Today's Attendance</Text>
+
+        {selectedDays.includes(todayDay) && todayRoutine ? (
+          <>
+            <Text style={styles.todayInfo}>
+              Today's class: {todayTimes.startTime} – {todayTimes.endTime}
+            </Text>
+
+            <Text style={styles.todayInfo}>
+              Duration: {todayRoutine.durationMinutes} minutes (
+              {todayPeriods} {todayPeriods === 1 ? 'period' : 'periods'})
+            </Text>
+
+            <TouchableOpacity
+              style={styles.presentButton}
+              onPress={handleMarkPresent}
+            >
+              <Text style={styles.actionButtonText}>Mark Present</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.absentButton}
+              onPress={handleMarkAbsent}
+              disabled={marking}
+            >
+              {marking ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.actionButtonText}>Mark Absent</Text>
+              )}
+            </TouchableOpacity>
+
+            <Text
+              style={[
+                styles.predictionText,
+                percentageIfSkipped < MIN_ATTENDANCE_TARGET &&
+                  styles.predictionWarning,
+              ]}
+            >
+              If you skip today, attendance becomes{' '}
+              {percentageIfSkipped.toFixed(1)}%.
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.noClassText}>
+            No valid class routine is configured for today ({todayDay}).
           </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.absentBtn} onPress={handleMarkAbsent}>
-          <Text style={styles.btnText}>Mark Absent (+{incrementValue})</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.skipBtn} onPress={handleCanISkipToday}>
-          <Text style={styles.skipBtnText}>Can I skip today?</Text>
-        </TouchableOpacity>
+        )}
       </View>
+
+      <TouchableOpacity
+        style={styles.saveButton}
+        onPress={handleSaveRoutine}
+        disabled={saving}
+      >
+        {saving ? (
+          <ActivityIndicator color="#FFFFFF" />
+        ) : (
+          <Text style={styles.saveButtonText}>Save Routine & Details</Text>
+        )}
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -292,172 +628,248 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     backgroundColor: '#0F172A',
-    padding: 20,
+    padding: 16,
+    paddingBottom: 32,
   },
+
   headerCard: {
     backgroundColor: '#1E293B',
     borderRadius: 16,
     padding: 20,
-    alignItems: 'center',
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
+    alignItems: 'center',
   },
+
+  subjectName: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+
   subjectCode: {
     color: '#94A3B8',
-    fontSize: 18,
+    fontSize: 14,
+    marginTop: 4,
+  },
+
+  percentage: {
+    color: '#38BDF8',
+    fontSize: 36,
     fontWeight: 'bold',
+    marginTop: 16,
   },
-  percentageText: {
-    color: '#F8FAFC',
-    fontSize: 52,
-    fontWeight: 'bold',
-    marginVertical: 6,
-  },
-  subtext: {
-    color: '#64748B',
+
+  percentageLabel: {
+    color: '#CBD5E1',
     fontSize: 13,
-  },
-  warningBox: {
-    backgroundColor: '#451A03',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#78350F',
-  },
-  warningText: {
-    color: '#FDE047',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  successBox: {
-    backgroundColor: '#064E3B',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#065F46',
-  },
-  successText: {
-    color: '#6EE7B7',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  routineSection: {
-    backgroundColor: '#1E293B',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  sectionTitle: {
-    color: '#F8FAFC',
-    fontSize: 16,
-    fontWeight: 'bold',
     marginBottom: 12,
   },
-  inputLabel: {
-    color: '#94A3B8',
-    fontSize: 12,
-    marginBottom: 6,
-    marginTop: 6,
+
+  progressBackground: {
+    width: '100%',
+    height: 10,
+    backgroundColor: '#334155',
+    borderRadius: 10,
+    overflow: 'hidden',
   },
-  daysRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 8,
+
+  progressFill: {
+    height: '100%',
+    borderRadius: 10,
   },
-  dayChip: {
-    backgroundColor: '#0F172A',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  selectedDayChip: {
-    backgroundColor: '#0284C7',
-    borderColor: '#38BDF8',
-  },
-  dayText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  selectedDayText: {
-    color: '#FFFFFF',
-  },
-  timeInput: {
-    backgroundColor: '#0F172A',
-    color: '#FFF',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#334155',
-    marginBottom: 8,
-  },
-  weightBadge: {
-    backgroundColor: '#0F172A',
-    padding: 10,
-    borderRadius: 8,
-    marginVertical: 8,
-    borderWidth: 1,
-    borderColor: '#0284C7',
-  },
-  weightText: {
-    color: '#94A3B8',
+
+  attendanceSummary: {
+    color: '#CBD5E1',
+    marginTop: 10,
     fontSize: 13,
-    fontWeight: 'bold',
   },
-  weightHighlight: {
-    color: '#38BDF8',
+
+  section: {
+    backgroundColor: '#1E293B',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+  },
+
+  sectionTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 14,
+  },
+
+  label: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    marginBottom: 8,
+    marginTop: 8,
+  },
+
+  input: {
+    backgroundColor: '#0F172A',
+    color: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     fontSize: 15,
   },
-  setTimeBtn: {
-    backgroundColor: '#0284C7',
-    paddingVertical: 12,
-    borderRadius: 8,
+
+  helperText: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+
+  dayCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 12,
+    marginBottom: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+
+  dayHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
-  setTimeBtnText: {
-    color: '#FFF',
+
+  dayCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#64748B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  dayCheckboxSelected: {
+    backgroundColor: '#0284C7',
+    borderColor: '#0284C7',
+  },
+
+  checkmark: {
+    color: '#FFFFFF',
     fontWeight: 'bold',
     fontSize: 14,
   },
-  buttonContainer: {
-    gap: 12,
-    marginBottom: 20,
+
+  dayText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
   },
-  presentBtn: {
+
+  todayBadge: {
+    color: '#38BDF8',
+    backgroundColor: '#082F49',
+    fontSize: 10,
+    fontWeight: 'bold',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginLeft: 'auto',
+  },
+
+  timeInputs: {
+    marginTop: 12,
+  },
+
+  timeInputGroup: {
+    marginBottom: 10,
+  },
+
+  timeLabel: {
+    color: '#94A3B8',
+    fontSize: 12,
+    marginBottom: 5,
+  },
+
+  timeInput: {
+    backgroundColor: '#1E293B',
+    color: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+
+  slotInfo: {
+    color: '#4ADE80',
+    fontSize: 12,
+    marginTop: 4,
+  },
+
+  slotError: {
+    color: '#F87171',
+    fontSize: 12,
+    marginTop: 4,
+  },
+
+  todayInfo: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    marginBottom: 8,
+  },
+
+  presentButton: {
     backgroundColor: '#16A34A',
     padding: 14,
     borderRadius: 10,
     alignItems: 'center',
+    marginTop: 12,
   },
-  absentBtn: {
+
+  absentButton: {
     backgroundColor: '#DC2626',
     padding: 14,
     borderRadius: 10,
     alignItems: 'center',
+    marginTop: 10,
   },
-  skipBtn: {
+
+  actionButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+
+  predictionText: {
+    color: '#4ADE80',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 12,
+  },
+
+  predictionWarning: {
+    color: '#F87171',
+  },
+
+  noClassText: {
+    color: '#94A3B8',
+    fontSize: 13,
+    lineHeight: 20,
+  },
+
+  saveButton: {
     backgroundColor: '#0284C7',
-    padding: 14,
-    borderRadius: 10,
+    padding: 16,
+    borderRadius: 12,
     alignItems: 'center',
+    marginBottom: 20,
   },
-  btnText: {
+
+  saveButtonText: {
     color: '#FFFFFF',
+    fontSize: 16,
     fontWeight: 'bold',
-    fontSize: 15,
-  },
-  skipBtnText: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-    fontSize: 15,
   },
 });

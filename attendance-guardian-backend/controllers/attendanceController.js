@@ -1,28 +1,72 @@
 const Attendance = require('../models/Attendance');
 const Subject = require('../models/Subject');
 
-// Geofence Attendance Mark করার কন্ট্রোলার
+// Geofence Attendance Mark Controller
 exports.markAttendance = async (req, res) => {
   try {
     const { subjectId, latitude, longitude, duration } = req.body;
     const userId = req.user._id || req.user.id;
 
     if (!subjectId) {
-      return res.status(400).json({ success: false, message: 'Subject ID is required' });
+      return res.status(400).json({
+        success: false,
+        message: 'Subject ID is required',
+      });
     }
 
-    // ১. আজকের তারিখের শুরু ও শেষ
+    // Check whether the subject belongs to this user
+    const subject = await Subject.findOne({
+      _id: subjectId,
+      userId,
+    });
+
+    if (!subject) {
+      return res.status(404).json({
+        success: false,
+        message: 'Subject not found',
+      });
+    }
+
+    // Validate duration
+    const durationMinutes = duration === undefined
+  ? 45
+  : Number(duration);
+
+if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+  return res.status(400).json({
+    success: false,
+    message: 'Invalid class duration',
+  });
+}
+
+    if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid class duration',
+      });
+    }
+
+    // Calculate period count (1 period = 45 minutes)
+    const incrementValue = Math.max(
+      1,
+      Math.round(durationMinutes / 45)
+    );
+
+    // Today's start and end
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
-    // ২. চেক করা আজ অলরেডি এই সাবজেক্টে এটেনডেন্স দেয়া হয়েছে কিনা
+    // Check duplicate attendance
     const existingAttendance = await Attendance.findOne({
       userId,
       subjectId,
-      date: { $gte: startOfDay,$lte: endOfDay },
+      date: {
+        $gte: startOfDay,
+        $lte: endOfDay,
+      },
     });
 
     if (existingAttendance) {
@@ -32,10 +76,7 @@ exports.markAttendance = async (req, res) => {
       });
     }
 
-    // ৩. Duration Weight Calculation
-    const incrementValue = Math.round((duration || 45) / 45) || 1;
-
-    // ৪. নতুন Attendance Record সেভ
+    // Create attendance record
     const newAttendance = new Attendance({
       userId,
       subjectId,
@@ -48,9 +89,12 @@ exports.markAttendance = async (req, res) => {
 
     await newAttendance.save();
 
-    // ৫. Subject model update
-    const updatedSubject = await Subject.findByIdAndUpdate(
-      subjectId,
+    // Update subject attendance statistics
+    const updatedSubject = await Subject.findOneAndUpdate(
+      {
+        _id: subjectId,
+        userId,
+      },
       {
         $inc: {
           attendedClasses: incrementValue,
@@ -60,14 +104,25 @@ exports.markAttendance = async (req, res) => {
       { new: true }
     );
 
-    res.status(200).json({
+    if (!updatedSubject) {
+      await Attendance.findByIdAndDelete(newAttendance._id);
+
+      return res.status(404).json({
+        success: false,
+        message: 'Subject not found during attendance update',
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: `Attendance recorded successfully! (+${incrementValue} period)`,
+      message: `Attendance recorded successfully! (+${incrementValue} period${incrementValue > 1 ? 's' : ''})`,
       attendance: newAttendance,
       subject: updatedSubject,
     });
+
   } catch (error) {
     console.error('Mark Attendance Error:', error);
+
     res.status(500).json({
       success: false,
       message: 'Server Error',
@@ -75,6 +130,7 @@ exports.markAttendance = async (req, res) => {
     });
   }
 };
+
 
 // Attendance History বের করার কন্ট্রোলার
 exports.getAttendanceHistory = async (req, res) => {
