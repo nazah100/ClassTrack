@@ -35,7 +35,7 @@ export default function AttendanceScreen({ route, navigation }: any) {
   const fetchSubjects = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://localhost:5000/api/subjects', {
+      const response = await fetch('https://ancient-outing-avatar.ngrok-free.dev/api/subjects', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -95,7 +95,7 @@ const periods = Math.max(
     setLoading(true);
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://localhost:5000/api/attendance/mark', {
+      const response = await fetch('https://ancient-outing-avatar.ngrok-free.dev/api/attendance/mark', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +115,7 @@ const periods = Math.max(
 
       if (response.ok) {
         Alert.alert('Success 🎉', data.message || 'Attendance marked successfully!', [
-          { text: 'OK', onPress: () => navigation.navigate('AttendanceHistory') }
+          { text: 'OK', onPress: () => navigation.navigate('History') }
         ]);
       } else {
         Alert.alert('Error', data.message || 'Failed to mark attendance');

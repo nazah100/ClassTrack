@@ -1,4 +1,3 @@
-
 const Subject = require('../models/Subject');
 
 // 1. Create a new subject
@@ -13,6 +12,10 @@ exports.createSubject = async (req, res) => {
       routineDays,
       duration,
       routine,
+      teacher,
+      classType,
+      semester,
+      targetPercentage,
     } = req.body;
 
     const userId = req.user ? req.user._id || req.user.id : null;
@@ -34,6 +37,10 @@ exports.createSubject = async (req, res) => {
       routineDays: routineDays || [],
       duration: Number(duration) || 45,
       routine: Array.isArray(routine) ? routine : [],
+      teacher: teacher || '',
+      classType: classType || 'Theory',
+      semester: semester || '',
+      targetPercentage: Number(targetPercentage) || 75,
     });
 
     const savedSubject = await newSubject.save();
@@ -64,9 +71,28 @@ exports.getSubjects = async (req, res) => {
         message: 'User unauthorized',
       });
     }
+    if (req.query.page) {
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 5, 1), 50);
+
+      const [data, total] = await Promise.all([
+        Subject.find({ userId })
+          .sort({ createdAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Subject.countDocuments({ userId }),
+      ]);
+
+      return res.status(200).json({
+        data,
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      });
+    }
 
     const subjects = await Subject.find({ userId });
-
     res.status(200).json(subjects);
   } catch (error) {
     console.error('Get Subjects Error:', error);

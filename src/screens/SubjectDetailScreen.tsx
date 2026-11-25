@@ -1,4 +1,5 @@
-
+import StarRating from '../../components/StarRating';
+import LectureVideo from '../../components/LectureVideo';
 import React, { useState } from 'react';
 import {
   View,
@@ -12,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://localhost:5000';
+const API_BASE_URL = 'https://ancient-outing-avatar.ngrok-free.dev';
 const MIN_ATTENDANCE_TARGET = 75;
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -326,13 +327,17 @@ export default function SubjectDetailScreen({
       return;
     }
 
-    navigation.navigate('Attendance', {
-      subject: subject.code,
+
+  navigation.navigate('MainTabs', {
+  screen: 'Attendance',
+  params: {
+    subject: subject.code,
       subjectId: subject._id,
       duration: todayRoutine.durationMinutes,
       periods: todayRoutine.periods,
       day: todayDay,
-    });
+  },
+});
   };
 
   const handleMarkAbsent = async () => {
@@ -445,7 +450,8 @@ export default function SubjectDetailScreen({
           Attended: {attended} / {total} classes
         </Text>
       </View>
-
+      <StarRating subjectId={subject._id} />
+        <LectureVideo />
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Attendance Information</Text>
 

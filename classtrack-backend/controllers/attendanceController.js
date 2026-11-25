@@ -133,12 +133,37 @@ if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
 
 
 // Attendance History বের করার কন্ট্রোলার
+// Attendance History (pagination support)
+// ?page=1&limit=5 dile 5ta kore ashe. page na dile ager moto shob record array hishebe ashe.
 exports.getAttendanceHistory = async (req, res) => {
   try {
     const userId = req.user._id || req.user.id;
+
+    if (req.query.page) {
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 5, 1), 50);
+
+      const [data, total] = await Promise.all([
+        Attendance.find({ userId })
+          .populate('subjectId', 'name code')
+          .sort({ createdAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Attendance.countDocuments({ userId }),
+      ]);
+
+      return res.status(200).json({
+        data,
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      });
+    }
+
     const history = await Attendance.find({ userId })
-      .populate('subjectId', 'name code') // Subject-এর নাম ও কোড আনার জন্য
-      .sort({ createdAt: -1 }); // নতুনগুলো আগে দেখাবে
+      .populate('subjectId', 'name code')
+      .sort({ createdAt: -1 });
 
     res.status(200).json(history);
   } catch (error) {

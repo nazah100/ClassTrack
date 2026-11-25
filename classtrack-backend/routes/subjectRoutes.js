@@ -30,15 +30,18 @@ router.put('/update/:id', protect, async (req, res) => {
       });
     }
 
-    const allowedFields = [
-      'totalClasses',
-      'attendedClasses',
-      'routineDays',
-      'classTime',
-      'duration',
-      'routine',
-    ];
-
+  const allowedFields = [
+  'totalClasses',
+  'attendedClasses',
+  'routineDays',
+  'classTime',
+  'duration',
+  'routine',
+  'teacher',
+  'classType',
+  'semester',
+  'targetPercentage',
+];
     const updateData = {};
 
     allowedFields.forEach((field) => {

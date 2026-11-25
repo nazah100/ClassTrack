@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://10.174.251.239:5000'; // আপনার পিসির লোকাল আইপি
+const API_BASE_URL = 'http://localhost:5000'; // আপনার পিসির লোকাল আইপি
 
 interface LikeDislikeProps {
   postId: string;

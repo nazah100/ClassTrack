@@ -15,7 +15,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // USB mode: adb reverse tcp:5000 tcp:5000 chalano thakte hobe
-const API_BASE_URL = 'http://localhost:5000';
+const API_BASE_URL = 'https://ancient-outing-avatar.ngrok-free.dev';
 
 export default function AuthScreen({ navigation }: any) {
   const [isLogin, setIsLogin] = useState(true);

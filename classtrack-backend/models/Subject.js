@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const routineSchema = new mongoose.Schema(
@@ -60,7 +59,7 @@ const subjectSchema = new mongoose.Schema(
     // Old fields kept for backward compatibility
     classTime: {
       type: String,
-      default: '10:00 AM',
+      default: '10:40 AM',
     },
     routineDays: [
       {
@@ -78,9 +77,25 @@ const subjectSchema = new mongoose.Schema(
       default: [],
     },
 
+    // Teacher name (typed by student)
     teacher: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    // New fields
+    classType: {
+      type: String,
+      default: 'Theory',
+    },
+    semester: {
+      type: String,
+      default: '',
+    },
+    targetPercentage: {
+      type: Number,
+      default: 75,
     },
   },
   { timestamps: true }

@@ -7,6 +7,7 @@ require('dotenv').config();
 // Routes Import
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const subjectRoutes = require('./routes/subjectRoutes'); // <--- ১. Subject Route ইম্পোর্ট
+const ratingRoutes = require('./routes/ratingRoutes'); // Rating Route ইম্পোর্ট
 
 const app = express();
 app.use(express.json());
@@ -26,6 +27,7 @@ mongoose.connect(MONGO_URI)
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/subjects', subjectRoutes); // <--- ২. Subject Route রেজিস্টার
+app.use('/api/ratings', ratingRoutes); // Rating Route রেজিস্টার
 
 app.get('/', (req, res) => {
   res.send('Attendance Guardian Backend is Running!');
@@ -34,5 +36,5 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, '0.0.0.0', () => {
-console.log(`Server running on ${PORT}`);
+  console.log(`Server running on ${PORT}`);
 });

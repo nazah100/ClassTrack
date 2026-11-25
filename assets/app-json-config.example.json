@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "ClassTrack",
+    "slug": "classtrack",
+    "icon": "./assets/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#07143F"
+      }
+    }
+  }
+}

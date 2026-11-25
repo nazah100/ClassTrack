@@ -7,10 +7,10 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
+    "image": "./assets/android-icon-foreground.png",
+    "resizeMode": "contain",
+    "backgroundColor": "#07143F"
+   },
     "ios": {
       "supportsTablet": true
     },
@@ -25,6 +25,16 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow ClassTrack to use your location for class reminders."
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
     "extra": {
       "eas": {
         "projectId": "d6dcc48f-a029-4014-8dd5-cb09f25e9977"

@@ -11,6 +11,9 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 
+const LIMIT = 5;
+const API = 'https://ancient-outing-avatar.ngrok-free.dev/api/subjects';
+
 interface Subject {
   _id: string;
   id?: string;
@@ -20,26 +23,50 @@ interface Subject {
   attendedClasses?: number;
 }
 
+// Backend response theke subject array ber kore
+const extractList = (data: any): Subject[] => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.subjects)) return data.subjects;
+  return [];
+};
+
 export default function DashboardScreen({ navigation }: any) {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]); // current page-er subject
+  const [allSubjects, setAllSubjects] = useState<Subject[]>([]); // banner stats-er jonno
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchSubjects = async () => {
+  const fetchSubjects = async (p: number = 1) => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-const response = await fetch('http://localhost:5000/api/subjects',
-   {
-          headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      
-      if (response.ok) {
-        if (Array.isArray(data)) {
-          setSubjects(data);
-        } else if (data.subjects && Array.isArray(data.subjects)) {
-          setSubjects(data.subjects);
-        }
+      const headers = { Authorization: `Bearer ${token}` };
+
+      // 1. Shob subject (Overall stats-er jonno)
+      const allRes = await fetch(API, { headers });
+      const allData = await allRes.json();
+      const full = allRes.ok ? extractList(allData) : [];
+      if (allRes.ok) setAllSubjects(full);
+
+      // 2. Current page-er subject
+      const res = await fetch(`${API}?page=${p}&limit=${LIMIT}`, { headers });
+      const data = await res.json();
+      if (!res.ok) return;
+
+      if (Array.isArray(data)) {
+        // Backend array dile app-e page kora hobe
+        const tp = Math.max(1, Math.ceil(data.length / LIMIT));
+        const safe = Math.min(p, tp);
+        setTotalPages(tp);
+        setPage(safe);
+        setSubjects(data.slice((safe - 1) * LIMIT, safe * LIMIT));
+      } else {
+        // Server-side pagination: { data/subjects, page, totalPages }
+        setSubjects(extractList(data));
+        setTotalPages(data.totalPages || 1);
+        setPage(data.page || p);
       }
     } catch (error) {
       console.log('Error fetching subjects:', error);
@@ -49,17 +76,23 @@ const response = await fetch('http://localhost:5000/api/subjects',
     }
   };
 
-  // Screen-e back ashlei Auto-Refresh hbe
+  // Screen-e back ashlei Auto-Refresh hbe (1st page theke)
   useFocusEffect(
     useCallback(() => {
-      fetchSubjects();
+      fetchSubjects(1);
     }, [])
   );
 
-  // Overall Stat Calculation
-  const totalClassesSum = subjects.reduce((acc, curr) => acc + (curr.totalClasses || 0), 0);
-  const attendedClassesSum = subjects.reduce((acc, curr) => acc + (curr.attendedClasses || 0), 0);
-  const overallPercentage = totalClassesSum > 0 ? Math.round((attendedClassesSum / totalClassesSum) * 100) : 0;
+  const goToPage = (p: number) => {
+    if (p < 1 || p > totalPages) return;
+    fetchSubjects(p);
+  };
+
+  // Overall Stat Calculation (shob subject theke)
+  const totalClassesSum = allSubjects.reduce((acc, curr) => acc + (curr.totalClasses || 0), 0);
+  const attendedClassesSum = allSubjects.reduce((acc, curr) => acc + (curr.attendedClasses || 0), 0);
+  const overallPercentage =
+    totalClassesSum > 0 ? Math.round((attendedClassesSum / totalClassesSum) * 100) : 0;
 
   const renderSubjectCard = ({ item }: { item: Subject }) => {
     const attended = item.attendedClasses || 0;
@@ -107,22 +140,50 @@ const response = await fetch('http://localhost:5000/api/subjects',
       {loading ? (
         <ActivityIndicator color="#38BDF8" size="large" style={{ marginTop: 40 }} />
       ) : (
-        <FlatList
-          data={subjects}
-          keyExtractor={(item, index) => item._id || item.id || index.toString()}
-          renderItem={renderSubjectCard}
-          contentContainerStyle={{ paddingBottom: 20 }}
-          refreshControl={
-            <RefreshControl 
-              refreshing={refreshing} 
-              onRefresh={() => { setRefreshing(true); fetchSubjects(); }} 
-              tintColor="#38BDF8"
-            />
-          }
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>No subjects added yet. Click + Add Subject above!</Text>
-          }
-        />
+        <>
+          <FlatList
+            data={subjects}
+            keyExtractor={(item, index) => item._id || item.id || index.toString()}
+            renderItem={renderSubjectCard}
+            contentContainerStyle={{ paddingBottom: 20 }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  fetchSubjects(1);
+                }}
+                tintColor="#38BDF8"
+              />
+            }
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>No subjects added yet. Click + Add Subject above!</Text>
+            }
+          />
+
+          {/* Pagination Controls */}
+          <View style={styles.pager}>
+            <TouchableOpacity
+              style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
+              onPress={() => goToPage(page - 1)}
+              disabled={page <= 1}
+            >
+              <Text style={styles.pageBtnText}>‹ Prev</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.pageInfo}>
+              Page {page} of {totalPages}
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.pageBtn, page >= totalPages && styles.pageBtnDisabled]}
+              onPress={() => goToPage(page + 1)}
+              disabled={page >= totalPages}
+            >
+              <Text style={styles.pageBtnText}>Next ›</Text>
+            </TouchableOpacity>
+          </View>
+        </>
       )}
     </View>
   );
@@ -216,5 +277,28 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textAlign: 'center',
     marginTop: 30,
+  },
+  pager: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 12,
+  },
+  pageBtn: {
+    backgroundColor: '#0284C7',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 8,
+  },
+  pageBtnDisabled: {
+    backgroundColor: '#334155',
+  },
+  pageBtnText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+  },
+  pageInfo: {
+    color: '#CBD5E1',
+    fontSize: 13,
   },
 });

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 
-const API_BASE_URL = 'http://localhost:5000';
+const API_BASE_URL = 'https://ancient-outing-avatar.ngrok-free.dev';
 
 const RegisterScreen = ({ navigation }) => {
   const [name, setName] = useState('');
