@@ -25,7 +25,8 @@
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
     "react-native-svg": "^15.15.5",
-    "react-native-webview": "14.0.1"
+    "react-native-webview": "14.0.1",
+    "twrnc": "^4.16.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

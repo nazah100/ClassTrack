@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
   Alert,
   ActivityIndicator,
   ScrollView,
@@ -13,9 +12,10 @@ import {
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import tw from '../tw';
 
-// USB mode: adb reverse tcp:5000 tcp:5000 chalano thakte hobe
-const API_BASE_URL = 'https://ancient-outing-avatar.ngrok-free.dev';
+// USB mode: keep `adb reverse tcp:5000 tcp:5000` running
+const API_BASE_URL = 'http://localhost:5000';
 
 export default function AuthScreen({ navigation }: any) {
   const [isLogin, setIsLogin] = useState(true);
@@ -64,12 +64,12 @@ export default function AuthScreen({ navigation }: any) {
 
   const handleSubmit = async () => {
     if (!email.trim() || !password.trim() || (!isLogin && !name.trim())) {
-      Alert.alert('Error', 'সবগুলো ফিল্ড পূরণ করুন');
+      Alert.alert('Error', 'Please fill in all fields.');
       return;
     }
 
     if (!isLogin && usernameStatus === 'taken') {
-      Alert.alert('Error', 'এই username আগে থেকেই আছে, অন্য একটি দিন');
+      Alert.alert('Error', 'This username is already taken. Please choose another.');
       return;
     }
 
@@ -110,7 +110,7 @@ export default function AuthScreen({ navigation }: any) {
       } else {
         Alert.alert(
           'Verify your email',
-          `আমরা ${email.trim()} এ একটি verification link পাঠিয়েছি। Inbox বা Spam folder check করুন, link এ click করুন, তারপর login করুন।`,
+          `We sent a verification link to ${email.trim()}. Check your inbox or spam folder, click the link, then log in.`,
           [
             {
               text: 'OK',
@@ -128,7 +128,7 @@ export default function AuthScreen({ navigation }: any) {
     } catch (error) {
       Alert.alert(
         'Connection Error',
-        'সার্ভারে কানেক্ট করা যাচ্ছে না। Backend চালু আছে কিনা এবং adb reverse করা আছে কিনা দেখুন।'
+        'Could not connect to the server. Check that the backend is running and that adb reverse is set up.'
       );
     } finally {
       setLoading(false);
@@ -137,21 +137,21 @@ export default function AuthScreen({ navigation }: any) {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={tw`flex-1`}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={tw`grow p-5 justify-center bg-slate-900`}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>
+        <Text style={tw`text-[26px] font-bold text-white mb-5 text-center`}>
           {isLogin ? 'Welcome Back' : 'Create Account'}
         </Text>
 
         {!isLogin && (
           <>
             <TextInput
-              style={styles.input}
+              style={tw`bg-slate-800 text-white p-3.5 rounded-lg mb-3`}
               placeholder="Username"
               placeholderTextColor="#94a3b8"
               autoCapitalize="none"
@@ -159,16 +159,16 @@ export default function AuthScreen({ navigation }: any) {
               onChangeText={setName}
             />
             {usernameStatus === 'checking' && (
-              <Text style={styles.hintText}>Checking...</Text>
+              <Text style={tw`text-slate-400 text-[13px] -mt-1.5 mb-2.5`}>Checking...</Text>
             )}
             {usernameStatus === 'available' && (
-              <Text style={[styles.hintText, { color: '#22c55e' }]}>
+              <Text style={tw`text-green-500 text-[13px] -mt-1.5 mb-2.5`}>
                 ✓ Username available
               </Text>
             )}
             {usernameStatus === 'taken' && (
-              <Text style={[styles.hintText, { color: '#ef4444' }]}>
-                ✗ Username আগে থেকেই আছে
+              <Text style={tw`text-red-500 text-[13px] -mt-1.5 mb-2.5`}>
+                ✗ Username already taken
               </Text>
             )}
           </>
@@ -176,7 +176,7 @@ export default function AuthScreen({ navigation }: any) {
 
         {!isLogin && (
           <TextInput
-            style={styles.input}
+            style={tw`bg-slate-800 text-white p-3.5 rounded-lg mb-3`}
             placeholder="Phone Number (optional)"
             placeholderTextColor="#94a3b8"
             keyboardType="phone-pad"
@@ -186,7 +186,7 @@ export default function AuthScreen({ navigation }: any) {
         )}
 
         <TextInput
-          style={styles.input}
+          style={tw`bg-slate-800 text-white p-3.5 rounded-lg mb-3`}
           placeholder="Email"
           placeholderTextColor="#94a3b8"
           keyboardType="email-address"
@@ -196,7 +196,7 @@ export default function AuthScreen({ navigation }: any) {
         />
 
         <TextInput
-          style={styles.input}
+          style={tw`bg-slate-800 text-white p-3.5 rounded-lg mb-3`}
           placeholder="Password"
           placeholderTextColor="#94a3b8"
           secureTextEntry
@@ -206,22 +206,28 @@ export default function AuthScreen({ navigation }: any) {
 
         {!isLogin && (
           <>
-            <Text style={styles.label}>Select Role:</Text>
-            <View style={styles.roleContainer}>
+            <Text style={tw`text-slate-400 text-sm mb-2 mt-1`}>Select Role:</Text>
+            <View style={tw`flex-row justify-between mb-5`}>
               <TouchableOpacity
-                style={[styles.roleBtn, role === 'student' && styles.activeRoleBtn]}
+                style={tw.style(
+                  'flex-1 py-3 mx-1 rounded-lg items-center',
+                  role === 'student' ? 'bg-sky-600' : 'bg-slate-700'
+                )}
                 onPress={() => setRole('student')}
               >
-                <Text style={[styles.roleText, role === 'student' && styles.activeRoleText]}>
+                <Text style={tw.style('font-bold', role === 'student' ? 'text-white' : 'text-slate-300')}>
                   Student
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.roleBtn, role === 'teacher' && styles.activeRoleBtn]}
+                style={tw.style(
+                  'flex-1 py-3 mx-1 rounded-lg items-center',
+                  role === 'teacher' ? 'bg-sky-600' : 'bg-slate-700'
+                )}
                 onPress={() => setRole('teacher')}
               >
-                <Text style={[styles.roleText, role === 'teacher' && styles.activeRoleText]}>
+                <Text style={tw.style('font-bold', role === 'teacher' ? 'text-white' : 'text-slate-300')}>
                   Teacher
                 </Text>
               </TouchableOpacity>
@@ -230,14 +236,14 @@ export default function AuthScreen({ navigation }: any) {
         )}
 
         <TouchableOpacity
-          style={styles.button}
+          style={tw`bg-sky-600 p-3.5 rounded-lg items-center mt-2.5`}
           onPress={handleSubmit}
           disabled={loading}
         >
           {loading ? (
             <ActivityIndicator color="#ffffff" />
           ) : (
-            <Text style={styles.buttonText}>{isLogin ? 'Login' : 'Register'}</Text>
+            <Text style={tw`text-white font-bold text-base`}>{isLogin ? 'Login' : 'Register'}</Text>
           )}
         </TouchableOpacity>
 
@@ -247,7 +253,7 @@ export default function AuthScreen({ navigation }: any) {
             setUsernameStatus('idle');
           }}
         >
-          <Text style={styles.linkText}>
+          <Text style={tw`text-sky-400 mt-4 text-center`}>
             {isLogin
               ? "Don't have an account? Register"
               : 'Already have an account? Login'}
@@ -257,19 +263,3 @@ export default function AuthScreen({ navigation }: any) {
     </KeyboardAvoidingView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 20, justifyContent: 'center', backgroundColor: '#0f172a' },
-  title: { fontSize: 26, fontWeight: 'bold', color: '#ffffff', marginBottom: 20, textAlign: 'center' },
-  input: { backgroundColor: '#1e293b', color: '#ffffff', padding: 14, borderRadius: 8, marginBottom: 12 },
-  hintText: { color: '#94a3b8', fontSize: 13, marginTop: -6, marginBottom: 10 },
-  label: { color: '#94a3b8', fontSize: 14, marginBottom: 8, marginTop: 4 },
-  roleContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
-  roleBtn: { flex: 1, paddingVertical: 12, marginHorizontal: 4, borderRadius: 8, backgroundColor: '#334155', alignItems: 'center' },
-  activeRoleBtn: { backgroundColor: '#0284c7' },
-  roleText: { color: '#cbd5e1', fontWeight: 'bold' },
-  activeRoleText: { color: '#ffffff' },
-  button: { backgroundColor: '#0284c7', padding: 14, borderRadius: 8, alignItems: 'center', marginTop: 10 },
-  buttonText: { color: '#ffffff', fontWeight: 'bold', fontSize: 16 },
-  linkText: { color: '#38bdf8', marginTop: 16, textAlign: 'center' },
-});

@@ -14,7 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Backend URL (ngrok bodlale shudhu ekhane bodlao)
-const API_BASE = 'https://ancient-outing-avatar.ngrok-free.dev';
+const API_BASE = 'http://localhost:5000';
 
 // ---------- Reusable Dropdown ----------
 type DropdownProps = {

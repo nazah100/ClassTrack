@@ -13,6 +13,10 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isWithinCampus } from '../utils/geofence';
 import LikeDislikeComponent from '../../components/LikeDislikeComponent';
+import { AnimatedCard } from '../../components/AnimatedCard';
+import { AnimatedAlert } from '../../components/AnimatedAlert';
+import SuccessCheck from '../../components/SuccessCheck';
+
 interface Subject {
   _id: string;
   name: string;
@@ -20,12 +24,20 @@ interface Subject {
   duration?: number;
 }
 
+type AlertBannerState = {
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'error';
+} | null;
+
 export default function AttendanceScreen({ route, navigation }: any) {
   const params = route?.params || {};
   const [loading, setLoading] = useState(false);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(params.subjectId || '');
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [banner, setBanner] = useState<AlertBannerState>(null);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('Attendance marked!');
 
   useEffect(() => {
     fetchSubjects();
@@ -35,7 +47,7 @@ export default function AttendanceScreen({ route, navigation }: any) {
   const fetchSubjects = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('https://ancient-outing-avatar.ngrok-free.dev/api/subjects', {
+      const response = await fetch('http://localhost:5000/api/subjects', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -53,6 +65,10 @@ export default function AttendanceScreen({ route, navigation }: any) {
   const getCurrentLocation = async () => {
     let { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
+      setBanner({
+        message: 'Permission to access location was denied.',
+        type: 'error',
+      });
       Alert.alert('Permission Denied', 'Permission to access location was denied');
       return;
     }
@@ -64,12 +80,16 @@ export default function AttendanceScreen({ route, navigation }: any) {
   };
 
   const handleMarkAttendance = async () => {
+    setBanner(null);
+
     if (!selectedSubjectId) {
+      setBanner({ message: 'Please select a subject first!', type: 'warning' });
       Alert.alert('Error', 'Please select a subject first!');
       return;
     }
 
     if (!userLocation) {
+      setBanner({ message: 'Fetching live GPS location. Please try again.', type: 'info' });
       Alert.alert('Error', 'Fetching live GPS location. Please try again.');
       getCurrentLocation();
       return;
@@ -78,35 +98,33 @@ export default function AttendanceScreen({ route, navigation }: any) {
     // Geofencing Check
     const inCampus = isWithinCampus(userLocation.latitude, userLocation.longitude);
     if (!inCampus) {
+      setBanner({ message: 'You are outside the campus boundary!', type: 'warning' });
       Alert.alert('Out of Range', 'You are outside the campus boundary!');
       return;
     }
+
     const duration = Number(params.duration) || 45;
 
-const periods = Math.max(
-  1,
-  Number(
-    params.periods ??
-    params.incrementValue ??
-    Math.round(duration / 45)
-  )
-);
+    const periods = Math.max(
+      1,
+      Number(params.periods ?? params.incrementValue ?? Math.round(duration / 45))
+    );
 
     setLoading(true);
     try {
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('https://ancient-outing-avatar.ngrok-free.dev/api/attendance/mark', {
+      const response = await fetch('http://localhost:5000/api/attendance/mark', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-  body: JSON.stringify({
-    subjectId: selectedSubjectId,
-   latitude: userLocation.latitude,
-   longitude: userLocation.longitude,
-   duration,
-   periods,
+        body: JSON.stringify({
+          subjectId: selectedSubjectId,
+          latitude: userLocation.latitude,
+          longitude: userLocation.longitude,
+          duration,
+          periods,
         }),
       });
 
@@ -114,63 +132,72 @@ const periods = Math.max(
       setLoading(false);
 
       if (response.ok) {
-        Alert.alert('Success 🎉', data.message || 'Attendance marked successfully!', [
-          { text: 'OK', onPress: () => navigation.navigate('History') }
-        ]);
+        const msg = data.message || 'Attendance marked successfully!';
+        setBanner({ message: msg, type: 'success' });
+        setSuccessMsg(msg);
+        setShowSuccess(true); // ✓ animation, shesh hole History-te jabe
       } else {
-        Alert.alert('Error', data.message || 'Failed to mark attendance');
+        const errMsg = data.message || 'Failed to mark attendance';
+        setBanner({ message: errMsg, type: 'error' });
+        Alert.alert('Error', errMsg);
       }
     } catch (error) {
       setLoading(false);
+      setBanner({ message: 'Server or Network Error', type: 'error' });
       Alert.alert('Error', 'Server or Network Error');
     }
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>📍 Automatic GPS Attendance</Text>
+    <View style={{ flex: 1, backgroundColor: '#0F172A' }}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <AnimatedCard delay={0}>
+          <Text style={styles.title}>📍 Automatic GPS Attendance</Text>
 
-      <Text style={styles.label}>Select Subject / Course:</Text>
-      <View style={styles.pickerContainer}>
-        <Picker
-          selectedValue={selectedSubjectId}
-          onValueChange={(itemValue) => setSelectedSubjectId(itemValue)}
-          dropdownIconColor="#38BDF8"
-          style={{ color: '#FFFFFF' }}
-        >
-          {subjects.length > 0 ? (
-            subjects.map((sub) => (
-              <Picker.Item key={sub._id} label={`${sub.name} (${sub.code})`} value={sub._id} />
-            ))
-          ) : (
-            <Picker.Item label="No Subjects Found" value="" />
-          )}
-        </Picker>
-      </View>
+          <AnimatedAlert message={banner?.message ?? null} type={banner?.type ?? 'info'} />
 
-      <TouchableOpacity
-        style={styles.button}
-        onPress={handleMarkAttendance}
-        disabled={loading}
-      >
-        {loading ? (
-          <ActivityIndicator color="#FFF" />
-        ) : (
-          <Text style={styles.buttonText}>Mark Attendance</Text>
-        )}
-      </TouchableOpacity>
+          <Text style={styles.label}>Select Subject / Course:</Text>
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={selectedSubjectId}
+              onValueChange={(itemValue) => setSelectedSubjectId(itemValue)}
+              dropdownIconColor="#38BDF8"
+              style={{ color: '#FFFFFF' }}
+            >
+              {subjects.length > 0 ? (
+                subjects.map((sub) => (
+                  <Picker.Item key={sub._id} label={`${sub.name} (${sub.code})`} value={sub._id} />
+                ))
+              ) : (
+                <Picker.Item label="No Subjects Found" value="" />
+              )}
+            </Picker>
+          </View>
 
-      {/* --- Like / Dislike Component Added Here --- */}
-      <View style={styles.likeSection}>
-        <Text style={styles.likeLabel}>Rate this Session:</Text>
-        <LikeDislikeComponent 
-          postId="sample_post_id_123" 
-          initialLikes={0} 
-          initialDislikes={0} 
-        />
-      </View>
+          <TouchableOpacity style={styles.button} onPress={handleMarkAttendance} disabled={loading}>
+            {loading ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.buttonText}>Mark Attendance</Text>
+            )}
+          </TouchableOpacity>
+        </AnimatedCard>
 
-    </ScrollView>
+        <AnimatedCard delay={120} style={styles.likeSection}>
+          <Text style={styles.likeLabel}>Rate this Session:</Text>
+          <LikeDislikeComponent />
+        </AnimatedCard>
+      </ScrollView>
+
+      <SuccessCheck
+        visible={showSuccess}
+        message={successMsg}
+        onDone={() => {
+          setShowSuccess(false);
+          navigation.navigate('History');
+        }}
+      />
+    </View>
   );
 }
 

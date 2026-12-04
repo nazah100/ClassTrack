@@ -36,7 +36,7 @@ export default function AttendanceHistoryScreen() {
     try {
       const token = await AsyncStorage.getItem('userToken');
       const response = await fetch(
-        `https://ancient-outing-avatar.ngrok-free.dev/api/attendance/history?page=${p}&limit=${LIMIT}`,
+        `http://localhost:5000/api/attendance/history?page=${p}&limit=${LIMIT}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const data = await response.json();

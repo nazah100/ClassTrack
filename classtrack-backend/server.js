@@ -8,6 +8,12 @@ require('dotenv').config();
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const subjectRoutes = require('./routes/subjectRoutes'); // <--- ১. Subject Route ইম্পোর্ট
 const ratingRoutes = require('./routes/ratingRoutes'); // Rating Route ইম্পোর্ট
+const subjectManageRoutes = require('./routes/subjectManageRoutes');
+const { protect } = require('./middleware/authMiddleware');
+const { schema, root } = require('./graphql/schema');
+const { createHandler } = require('graphql-http/lib/use/express');
+const uploadRoutes = require('./routes/uploadRoutes');
+const postRoutes = require('./routes/postRoutes');
 
 const app = express();
 app.use(express.json());
@@ -27,7 +33,11 @@ mongoose.connect(MONGO_URI)
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/subjects', subjectRoutes); // <--- ২. Subject Route রেজিস্টার
+app.use('/api/subjects', subjectManageRoutes);
 app.use('/api/ratings', ratingRoutes); // Rating Route রেজিস্টার
+app.use('/api/uploads', uploadRoutes);
+app.use('/graphql', protect, createHandler({ schema, rootValue: root, context: (req) => ({ user: req.raw.user }) }));
+app.use('/api/posts', postRoutes);
 
 app.get('/', (req, res) => {
   res.send('Attendance Guardian Backend is Running!');

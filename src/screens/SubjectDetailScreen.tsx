@@ -1,5 +1,8 @@
 import StarRating from '../../components/StarRating';
 import LectureVideo from '../../components/LectureVideo';
+import CampusMap from '../../components/CampusMap';
+import SubjectManager from '../../components/SubjectManager';
+import GraphQLInsights from '../../components/GraphQLInsights';
 import React, { useState } from 'react';
 import {
   View,
@@ -13,7 +16,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'https://ancient-outing-avatar.ngrok-free.dev';
+const API_BASE_URL = 'http://localhost:5000';
 const MIN_ATTENDANCE_TARGET = 75;
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -104,7 +107,7 @@ const calculateSlot = (startTime: string, endTime: string) => {
 export default function SubjectDetailScreen({
   route,
   navigation,
-}: SubjectDetailScreenProps) {
+}: any) {
   const subject: Subject = route.params.subject;
 
   const [totalClasses, setTotalClasses] = useState(
@@ -327,17 +330,16 @@ export default function SubjectDetailScreen({
       return;
     }
 
-
-  navigation.navigate('MainTabs', {
-  screen: 'Attendance',
-  params: {
-    subject: subject.code,
-      subjectId: subject._id,
-      duration: todayRoutine.durationMinutes,
-      periods: todayRoutine.periods,
-      day: todayDay,
-  },
-});
+    navigation.navigate('MainTabs', {
+      screen: 'Attendance',
+      params: {
+        subject: subject.code,
+        subjectId: subject._id,
+        duration: todayRoutine.durationMinutes,
+        periods: todayRoutine.periods,
+        day: todayDay,
+      },
+    });
   };
 
   const handleMarkAbsent = async () => {
@@ -450,8 +452,12 @@ export default function SubjectDetailScreen({
           Attended: {attended} / {total} classes
         </Text>
       </View>
+
+      <GraphQLInsights subjectId={subject._id} />
       <StarRating subjectId={subject._id} />
-        <LectureVideo />
+      <LectureVideo subjectId={subject._id} />
+      <CampusMap />
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Attendance Information</Text>
 
@@ -626,6 +632,7 @@ export default function SubjectDetailScreen({
           <Text style={styles.saveButtonText}>Save Routine & Details</Text>
         )}
       </TouchableOpacity>
+      <SubjectManager subject={subject} navigation={navigation} />
     </ScrollView>
   );
 }

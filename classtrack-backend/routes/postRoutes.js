@@ -1,57 +1,92 @@
 const express = require('express');
 const router = express.Router();
 const Post = require('../models/Post');
-// আপনার অথেন্টিকেশন মিডলওয়্যার এখানে ইনক্লুড করবেন (যেমন: req.user._id পাওয়ার জন্য)
+const { protect } = require('../middleware/authMiddleware'); // <-- Step 0 er path onujayi milao
 
-// Like Route
-router.post('/:id/like', async (req, res) => {
+const summary = (post, userId) => {
+  const uid = String(userId);
+  const liked = post.likes.some((id) => String(id) === uid);
+  const disliked = post.dislikes.some((id) => String(id) === uid);
+  return {
+    success: true,
+    postId: post._id,
+    likes: post.likes.length,
+    dislikes: post.dislikes.length,
+    myVote: liked ? 'like' : disliked ? 'dislike' : null,
+  };
+};
+
+// Default post khuje ba toiri kore (app er jonno)
+router.get('/default', protect, async (req, res) => {
   try {
-    const postId = req.params.id;
-    const userId = req.user._id; // অথেন্টিকেটেড ইউজারের আইডি
-
-    const post = await Post.findById(postId);
-    
-    // যদি অলরেডি ডিসলাইক করা থাকে, তা সরিয়ে দেবো
-    post.dislikes = post.dislikes.filter(id => id.toString() !== userId.toString());
-
-    // লাইক দেওয়া না থাকলে লাইক দেবো, আর করা থাকলে টগল করে সরিয়ে দেবো
-    const index = post.likes.indexOf(userId);
-    if (index === -1) {
-      post.likes.push(userId);
-    } else {
-      post.likes.splice(index, 1);
+    let post = await Post.findOne({ title: 'Class Discussion' });
+    if (!post) {
+      post = await Post.create({
+        title: 'Class Discussion',
+        content: 'General class discussion post',
+        likes: [],
+        dislikes: [],
+      });
     }
-
-    await post.save();
-    res.json({ success: true, likes: post.likes.length, dislikes: post.dislikes.length });
+    res.json(summary(post, req.user._id));
   } catch (err) {
+    console.error('Default post error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Dislike Route
-router.post('/:id/dislike', async (req, res) => {
+// Post er current like/dislike (live refresh er jonno)
+router.get('/:id', protect, async (req, res) => {
   try {
-    const postId = req.params.id;
-    const userId = req.user._id;
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    res.json(summary(post, req.user._id));
+  } catch (err) {
+    res.status(400).json({ message: 'Invalid post id' });
+  }
+});
 
-    const post = await Post.findById(postId);
-    
-    // যদি লাইক করা থাকে, তা সরিয়ে দেবো
-    post.likes = post.likes.filter(id => id.toString() !== userId.toString());
+// Like (toggle)
+router.post('/:id/like', protect, async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
 
-    // ডিসলাইক দেওয়া না থাকলে দেবো, আর করা থাকলে সরিয়ে দেবো
-    const index = post.dislikes.indexOf(userId);
-    if (index === -1) {
-      post.dislikes.push(userId);
-    } else {
-      post.dislikes.splice(index, 1);
-    }
+    const uid = String(req.user._id);
+    post.dislikes = post.dislikes.filter((id) => String(id) !== uid);
+
+    const has = post.likes.some((id) => String(id) === uid);
+    post.likes = has
+      ? post.likes.filter((id) => String(id) !== uid)
+      : [...post.likes, req.user._id];
 
     await post.save();
-    res.json({ success: true, likes: post.likes.length, dislikes: post.dislikes.length });
+    res.json(summary(post, req.user._id));
   } catch (err) {
-    res.status(500).json({ message: 'Server error' });
+    console.error('Like error:', err);
+    res.status(400).json({ message: 'Invalid request' });
+  }
+});
+
+// Dislike (toggle)
+router.post('/:id/dislike', protect, async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+
+    const uid = String(req.user._id);
+    post.likes = post.likes.filter((id) => String(id) !== uid);
+
+    const has = post.dislikes.some((id) => String(id) === uid);
+    post.dislikes = has
+      ? post.dislikes.filter((id) => String(id) !== uid)
+      : [...post.dislikes, req.user._id];
+
+    await post.save();
+    res.json(summary(post, req.user._id));
+  } catch (err) {
+    console.error('Dislike error:', err);
+    res.status(400).json({ message: 'Invalid request' });
   }
 });
 
