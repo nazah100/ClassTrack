@@ -23,6 +23,7 @@ import { AnimatedAlert } from '../../components/AnimatedAlert';
 import CountUp from '../../components/CountUp';
 import ShakeView from '../../components/ShakeView';
 import CoachMark, { Rect } from '../../components/CoachMark';
+import ReportButton from '../../components/ReportButton';
 
 const LIMIT = 5;
 const API = 'http://localhost:5000/api/subjects';
@@ -274,6 +275,8 @@ export default function DashboardScreen({ navigation }: any) {
               <Text style={tw`text-white font-bold`}>Next ›</Text>
             </TouchableOpacity>
           </View>
+
+          <ReportButton />
         </>
       )}
 
