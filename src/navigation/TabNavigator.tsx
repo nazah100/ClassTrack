@@ -1,6 +1,8 @@
 import React from 'react';
 import LogoutButton from '../../components/LogoutButton';
 
+import ChatScreen from '../screens/ChatScreen';
+
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -69,6 +71,10 @@ export default function TabNavigator() {
         component={DocumentUploadScreen}
         options={{ title: 'Documents' }}
       />
+      <Tab.Screen
+        name="Assistant"
+        component={ChatScreen}
+      />      
     </Tab.Navigator>
   );
 }
