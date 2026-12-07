@@ -1,3 +1,4 @@
+import RiskPredictor from '../../components/RiskPredictor';
 import StarRating from '../../components/StarRating';
 import LectureVideo from '../../components/LectureVideo';
 import CampusMap from '../../components/CampusMap';
@@ -454,6 +455,7 @@ export default function SubjectDetailScreen({
       </View>
 
       <GraphQLInsights subjectId={subject._id} />
+      <RiskPredictor subjectId={subject._id} />
       <StarRating subjectId={subject._id} />
       <LectureVideo subjectId={subject._id} />
       <CampusMap />
