@@ -13,6 +13,7 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isWithinCampus } from '../utils/geofence';
 import LikeDislikeComponent from '../../components/LikeDislikeComponent';
+import CommentSection from '../../components/CommentSection';
 import { AnimatedCard } from '../../components/AnimatedCard';
 import { AnimatedAlert } from '../../components/AnimatedAlert';
 import SuccessCheck from '../../components/SuccessCheck';
@@ -135,7 +136,7 @@ export default function AttendanceScreen({ route, navigation }: any) {
         const msg = data.message || 'Attendance marked successfully!';
         setBanner({ message: msg, type: 'success' });
         setSuccessMsg(msg);
-        setShowSuccess(true); // ✓ animation, shesh hole History-te jabe
+        setShowSuccess(true); // ✓ animation, then History
       } else {
         const errMsg = data.message || 'Failed to mark attendance';
         setBanner({ message: errMsg, type: 'error' });
@@ -150,7 +151,10 @@ export default function AttendanceScreen({ route, navigation }: any) {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0F172A' }}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
         <AnimatedCard delay={0}>
           <Text style={styles.title}>📍 Automatic GPS Attendance</Text>
 
@@ -186,6 +190,10 @@ export default function AttendanceScreen({ route, navigation }: any) {
         <AnimatedCard delay={120} style={styles.likeSection}>
           <Text style={styles.likeLabel}>Rate this Session:</Text>
           <LikeDislikeComponent />
+        </AnimatedCard>
+
+        <AnimatedCard delay={240}>
+          <CommentSection />
         </AnimatedCard>
       </ScrollView>
 
