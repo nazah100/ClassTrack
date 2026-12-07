@@ -1,0 +1,22 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+
+  api:
+    build: ./classtrack-backend
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    env_file:
+      - ./classtrack-backend/.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017/classtrack
+      PORT: 5000
+    depends_on:
+      - mongo
+
+volumes:
+  mongo_data:
